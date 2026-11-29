@@ -35,8 +35,11 @@ const { protect, adminOnly, checkPermission } = require('../middleware/authMiddl
 router.get('/', protect, getProducts);
 router.post('/', protect, checkPermission('products'), createProduct);
 router.put('/:id', protect, checkPermission('products'), updateProduct);
-router.post('/:id/return', protect, checkPermission('products'), handleProductReturn);
-router.patch('/:id/stock', protect, checkPermission('products'), updateStock);
 router.delete('/:id', protect, adminOnly, deleteProduct);
+router.patch('/:id/stock', protect, checkPermission('products'), updateStock);
+
+router.post('/:id/return', protect, checkPermission('products'), handleProductReturn);
+
+
 
 module.exports = router;

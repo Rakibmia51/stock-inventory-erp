@@ -1,6 +1,51 @@
 
 // const Product = require('../Models/Product');
 
+// const ALLOWED_PACK_UNITS = new Set([
+//   // Count & General
+//   'unit', 'pcs', 'pair', 'dozen', 'set',
+//   // Packaging & Bulk
+//   'pack', 'box', 'carton', 'bag', 'sack', 'bundle', 'roll', 'packet', 'pouch', 'jar', 'can', 'tin',
+//   // Weight
+//   'kg', 'gm', 'mg', 'ton', 'quintal', 'lb',
+//   // Liquid & Volume
+//   'liter', 'ml', 'bottle', 'gallon', 'drum',
+//   // Pharma & Medical
+//   'strip', 'tablet', 'capsule', 'vial', 'ampoule', 'syrup', 'tube', 'sachet', 'drop',
+//   // Length & Area
+//   'meter', 'cm', 'feet', 'inch', 'yard', 'sqft',
+//   // Custom Fallback
+//   'others'
+// ]);
+
+// const normalizePackFields = (body = {}, existing = null) => {
+//   const rawUnit =
+//     body.packUnit !== undefined
+//       ? String(body.packUnit || '').trim().toLowerCase()
+//       : existing?.packUnit || 'unit';
+
+//   const packUnit = ALLOWED_PACK_UNITS.has(rawUnit) ? rawUnit : 'others';
+
+//   const rawCustomSize =
+//     body.customPackSize !== undefined
+//       ? String(body.customPackSize || '').trim()
+//       : existing?.customPackSize || '';
+
+//   const customPackSize = packUnit === 'others' ? rawCustomSize : '';
+
+//   const rawPackQty =
+//     body.packQuantity !== undefined
+//       ? Number(body.packQuantity)
+//       : existing?.packQuantity ?? 1;
+
+//   const packQuantity =
+//     Number.isFinite(rawPackQty) && rawPackQty > 0
+//       ? rawPackQty
+//       : existing?.packQuantity ?? 1;
+
+//   return { packUnit, customPackSize, packQuantity };
+// };
+
 // // ১. সব প্রোডাক্ট দেখা
 // const getProducts = async (req, res) => {
 //   try {
@@ -33,6 +78,14 @@
 //       return res.status(400).json({ message: 'Product name is required' });
 //     }
 
+//     const { packUnit, customPackSize, packQuantity } = normalizePackFields(req.body);
+
+//     if (packUnit === 'others' && !customPackSize) {
+//       return res
+//         .status(400)
+//         .json({ message: 'Custom pack size is required when packUnit is "others"' });
+//     }
+
 //     const cleanSku = String(sku || '').trim() || undefined;
 //     const cleanBarcode = String(barcode || '').trim() || cleanSku || undefined;
 //     const parsedBuyPrice = Math.max(0, Number(buyPrice ?? 0) || 0);
@@ -45,6 +98,9 @@
 //       sku: cleanSku,
 //       barcode: cleanBarcode,
 //       category: String(category || '').trim() || 'General',
+//       packUnit,
+//       customPackSize,
+//       packQuantity,
 //       buyPrice: parsedBuyPrice,
 //       sellPrice: parsedSellPrice,
 //       openingStock: initialQty,
@@ -94,6 +150,21 @@
 //       }
 //       product.name = cleanName;
 //     }
+
+//     const { packUnit, customPackSize, packQuantity } = normalizePackFields(
+//       req.body,
+//       product
+//     );
+
+//     if (packUnit === 'others' && !customPackSize) {
+//       return res
+//         .status(400)
+//         .json({ message: 'Custom pack size is required when packUnit is "others"' });
+//     }
+
+//     product.packUnit = packUnit;
+//     product.customPackSize = customPackSize;
+//     product.packQuantity = packQuantity;
 
 //     if (sku !== undefined) {
 //       product.sku = String(sku).trim() || product.sku;
@@ -246,6 +317,8 @@
 
 
 const Product = require('../Models/Product');
+// আপনার প্রজেক্টে Return মডেল থাকলে নিচের লাইনটি আনকমেন্ট করুন:
+const Return = require('../Models/StockReturn');
 
 const ALLOWED_PACK_UNITS = new Set([
   // Count & General
@@ -516,8 +589,8 @@ const deleteProduct = async (req, res) => {
 const handleProductReturn = async (req, res) => {
   try {
     const { id } = req.params;
-    const { returnType, amount, reason } = req.body;
-    const qty = Number(amount);
+    const { returnType, amount, quantity, reason } = req.body;
+    const qty = Number(amount ?? quantity);
 
     if (!qty || qty <= 0) {
       return res.status(400).json({ message: 'Valid return quantity is required' });
@@ -549,6 +622,8 @@ const handleProductReturn = async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 };
+
+
 
 module.exports = {
   getProducts,

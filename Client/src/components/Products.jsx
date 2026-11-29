@@ -1664,7 +1664,8 @@ import {
   updateProduct,
   deleteProduct,
   createReturn,
-  getReturns
+  getReturns,
+  deleteProductReturn
 } from '../services/api';
 import { DEFAULT_ERP_SETTINGS } from './Settings';
 import CameraScannerModal from './CameraScannerModal';
@@ -2574,6 +2575,101 @@ export default function Products({ products = [], suppliers, reloadData, setting
     }, 400);
   };
 
+  const [deletingReturnId, setDeletingReturnId] = useState(null);
+
+  const handleDeleteReturnHistory = async (r) => {
+    const qty = Number(r.quantity ?? r.amount ?? 0);
+    const typeLabel =
+      r.returnType === 'PURCHASE_RETURN' ? 'Purchase Return' : 'Sales Return';
+
+    if (
+      !confirm(
+        `Return ${r.returnNumber || ''} (${typeLabel} - ${qty}) ডিলিট করতে চান? স্টক ও Returned Qty স্বয়ংক্রিয়ভাবে রিভার্স হবে।`
+      )
+    ) {
+      return;
+    }
+
+    setDeletingReturnId(r._id);
+    try {
+      await deleteProductReturn(r._id, {
+        productId: r.product?._id || r.product,
+        returnType: r.returnType,
+        amount: qty,
+        quantity: qty
+      });
+
+      // লোকাল returnHistory লিস্ট থেকে সরানো ও মেইন ডাটা রিফ্রেশ করা
+      setReturnHistory((prev) =>
+        Array.isArray(prev) ? prev.filter((item) => item._id !== r._id) : prev
+      );
+      await reloadData?.();
+    } catch (err) {
+      alert(err.response?.data?.message || err.message || 'Error deleting return record');
+    } finally {
+      setDeletingReturnId(null);
+    }
+  };
+
+  const handleExportReturnHistoryExcel = () => {
+    const headers = [
+      'SL',
+      'Return #',
+      'Product',
+      'SKU',
+      'Return Type',
+      'Quantity',
+      'Reason',
+      'Date'
+    ];
+
+    const escapeCsv = (val) => {
+      const str = String(val ?? '');
+      return `"${str.replace(/"/g, '""')}"`;
+    };
+
+    const totalQty = filteredReturnHistory.reduce(
+      (sum, item) => sum + Number(item.quantity ?? item.amount ?? 0),
+      0
+    );
+
+    const rows = filteredReturnHistory.map((r, idx) => [
+      escapeCsv(idx + 1),
+      escapeCsv(r.returnNumber || '-'),
+      escapeCsv(r.product?.name || 'Deleted Product'),
+      escapeCsv(r.product?.sku || '-'),
+      escapeCsv(r.returnType || '-'),
+      escapeCsv(Number(r.quantity ?? r.amount ?? 0)),
+      escapeCsv(r.reason || '-'),
+      escapeCsv(r.createdAt ? new Date(r.createdAt).toLocaleDateString() : '-')
+    ].join(','));
+
+    const totalRow = [
+      escapeCsv(''),
+      escapeCsv('TOTAL'),
+      escapeCsv(`${filteredReturnHistory.length} Records`),
+      escapeCsv(''),
+      escapeCsv(''),
+      escapeCsv(totalQty),
+      escapeCsv(''),
+      escapeCsv('')
+    ].join(',');
+
+    const csvContent =
+      '\uFEFF' + [headers.map(escapeCsv).join(','), ...rows, totalRow].join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    link.href = url;
+    link.setAttribute('download', `Stock_Return_History_${dateStamp}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-5 sm:space-y-6">
       {/* Header & Action Bar */}
@@ -3223,24 +3319,24 @@ export default function Products({ products = [], suppliers, reloadData, setting
           </div>
         </div>
       )}
-
+      
       {/* Return Modal */}
       {returnModal.open && returnModal.product && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
-              <h3 className="text-base font-bold text-slate-800">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 sm:p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-slate-200 sticky top-0 bg-white z-10">
+              <h3 className="text-sm sm:text-base font-bold text-slate-800 truncate pr-2">
                 Stock Return — {returnModal.product.name}
               </h3>
               <button
                 type="button"
                 onClick={() => setReturnModal({ open: false, product: null })}
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <form onSubmit={handleReturnSubmit} className="p-6 space-y-4">
+            <form onSubmit={handleReturnSubmit} className="p-4 sm:p-6 space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Return Type
@@ -3250,7 +3346,7 @@ export default function Products({ products = [], suppliers, reloadData, setting
                   onChange={(e) =>
                     setReturnForm({ ...returnForm, returnType: e.target.value })
                   }
-                  className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm bg-white"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm bg-white outline-none focus:border-indigo-500"
                 >
                   <option value="SALES_RETURN">Sales Return (+ Stock)</option>
                   <option value="PURCHASE_RETURN">Purchase Return (- Stock)</option>
@@ -3266,7 +3362,7 @@ export default function Products({ products = [], suppliers, reloadData, setting
                   required
                   value={returnForm.amount}
                   onChange={(e) => setReturnForm({ ...returnForm, amount: e.target.value })}
-                  className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-indigo-500"
                 />
               </div>
               <div>
@@ -3278,21 +3374,21 @@ export default function Products({ products = [], suppliers, reloadData, setting
                   value={returnForm.reason}
                   onChange={(e) => setReturnForm({ ...returnForm, reason: e.target.value })}
                   placeholder="Damaged, expired, customer return..."
-                  className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm"
+                  className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-indigo-500"
                 />
               </div>
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setReturnModal({ open: false, product: null })}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-sm text-slate-700 cursor-pointer"
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-medium cursor-pointer"
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white text-sm font-medium cursor-pointer"
                 >
                   {loading ? 'Processing...' : 'Submit Return'}
                 </button>
@@ -3304,17 +3400,28 @@ export default function Products({ products = [], suppliers, reloadData, setting
 
       {/* Return History Modal */}
       {historyModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-3xl max-h-[85vh] flex flex-col">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
-              <h3 className="text-lg font-bold text-slate-800">Stock Return History</h3>
-              <div className="flex items-center gap-2">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 sm:p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-3xl max-h-[90vh] flex flex-col">
+            <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-slate-200 gap-2">
+              <h3 className="text-base sm:text-lg font-bold text-slate-800 truncate">
+                Stock Return History
+              </h3>
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleExportReturnHistoryExcel}
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-medium transition cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                  <span className="hidden sm:inline">Excel</span>
+                </button>
                 <button
                   type="button"
                   onClick={handlePrintReturnHistory}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 transition cursor-pointer"
                 >
-                  <Printer className="w-4 h-4" /> Print
+                  <Printer className="w-4 h-4" />
+                  <span className="hidden sm:inline">Print</span>
                 </button>
                 <button
                   type="button"
@@ -3326,71 +3433,152 @@ export default function Products({ products = [], suppliers, reloadData, setting
               </div>
             </div>
 
-            <div className="px-6 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-3 text-xs">
-              <label className="flex items-center gap-1.5 text-slate-600 font-medium">
-                From:
+            <div className="px-4 sm:px-6 py-3 bg-slate-50 border-b border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+              <label className="flex items-center justify-between sm:justify-start gap-1.5 text-slate-600 font-medium">
+                <span>From:</span>
                 <input
                   type="date"
                   value={historyFromDate}
                   onChange={(e) => setHistoryFromDate(e.target.value)}
-                  className="border border-slate-200 rounded-lg px-2 py-1 bg-white"
+                  className="border border-slate-200 rounded-lg px-2 py-1.5 bg-white outline-none w-full sm:w-auto"
                 />
               </label>
-              <label className="flex items-center gap-1.5 text-slate-600 font-medium">
-                To:
+              <label className="flex items-center justify-between sm:justify-start gap-1.5 text-slate-600 font-medium">
+                <span>To:</span>
                 <input
                   type="date"
                   value={historyToDate}
                   onChange={(e) => setHistoryToDate(e.target.value)}
-                  className="border border-slate-200 rounded-lg px-2 py-1 bg-white"
+                  className="border border-slate-200 rounded-lg px-2 py-1.5 bg-white outline-none w-full sm:w-auto"
                 />
               </label>
               {(historyFromDate || historyToDate) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setHistoryFromDate('');
-                    setHistoryToDate('');
-                  }}
-                  className="text-indigo-600 font-semibold hover:underline cursor-pointer"
-                >
-                  Clear Dates
-                </button>
+                <div className="flex items-center justify-end sm:justify-start">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHistoryFromDate('');
+                      setHistoryToDate('');
+                    }}
+                    className="text-indigo-600 font-semibold hover:underline cursor-pointer"
+                  >
+                    Clear Dates
+                  </button>
+                </div>
               )}
             </div>
 
-            <div className="p-6 overflow-y-auto flex-1">
+            <div className="p-4 sm:p-6 overflow-y-auto flex-1">
               {loadingHistory ? (
-                <p className="text-center text-slate-500 py-8">Loading return history...</p>
+                <p className="text-center text-slate-500 py-8 text-xs sm:text-sm">
+                  Loading return history...
+                </p>
               ) : filteredReturnHistory.length === 0 ? (
-                <p className="text-center text-slate-500 py-8">No return records found.</p>
+                <p className="text-center text-slate-500 py-8 text-xs sm:text-sm">
+                  No return records found.
+                </p>
               ) : (
-                <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-slate-600">
-                      <th className="py-2 px-2">Return #</th>
-                      <th className="py-2 px-2">Product</th>
-                      <th className="py-2 px-2">Type</th>
-                      <th className="py-2 px-2 text-right">Qty</th>
-                      <th className="py-2 px-2">Reason</th>
-                      <th className="py-2 px-2">Date</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredReturnHistory.map(r => (
-                      <tr key={r._id}>
-                        <td className="py-2 px-2 font-mono text-xs">{r.returnNumber || '-'}</td>
-                        <td className="py-2 px-2 font-medium">{r.product?.name || 'Deleted Product'}</td>
-                        <td className="py-2 px-2">{r.returnType}</td>
-                        <td className="py-2 px-2 text-right font-bold">{r.quantity}</td>
-                        <td className="py-2 px-2 text-slate-500">{r.reason || '-'}</td>
-                        <td className="py-2 px-2 text-slate-500">
-                          {r.createdAt ? new Date(r.createdAt).toLocaleDateString() : '-'}
-                        </td>
-                      </tr>
+                <>
+                  {/* Mobile Card List (< sm) */}
+                  <div className="space-y-2.5 sm:hidden">
+                    {filteredReturnHistory.map((r) => (
+                      <div
+                        key={r._id}
+                        className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-xs font-bold text-slate-800">
+                            {r.returnNumber || '-'}
+                          </span>
+                          <span className="text-[11px] text-slate-400">
+                            {r.createdAt
+                              ? new Date(r.createdAt).toLocaleDateString()
+                              : '-'}
+                          </span>
+                        </div>
+
+                        <div className="font-semibold text-sm text-slate-800">
+                          {r.product?.name || 'Deleted Product'}
+                        </div>
+
+                        <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-200/60">
+                          <div>
+                            <span className="text-slate-500">{r.returnType}</span>
+                            <span className="mx-1.5 text-slate-300">•</span>
+                            <strong className="text-slate-900">Qty: {r.quantity}</strong>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={deletingReturnId === r._id}
+                            onClick={() => handleDeleteReturnHistory(r)}
+                            title="Delete Return & Reverse Stock"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 disabled:opacity-40 transition cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            {deletingReturnId === r._id ? 'Deleting...' : 'Delete'}
+                          </button>
+                        </div>
+
+                        {r.reason && (
+                          <p className="text-xs text-slate-500 break-words">
+                            Reason: {r.reason}
+                          </p>
+                        )}
+                      </div>
                     ))}
-                  </tbody>
-                </table>
+                  </div>
+
+                  {/* Desktop Table (>= sm) */}
+                  <div className="hidden sm:block overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-slate-600">
+                          <th className="py-2 px-2">Return #</th>
+                          <th className="py-2 px-2">Product</th>
+                          <th className="py-2 px-2">Type</th>
+                          <th className="py-2 px-2 text-right">Qty</th>
+                          <th className="py-2 px-2">Reason</th>
+                          <th className="py-2 px-2">Date</th>
+                          <th className="py-2 px-2 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {filteredReturnHistory.map((r) => (
+                          <tr key={r._id} className="hover:bg-slate-50/70">
+                            <td className="py-2 px-2 font-mono text-xs whitespace-nowrap">
+                              {r.returnNumber || '-'}
+                            </td>
+                            <td className="py-2 px-2 font-medium">
+                              {r.product?.name || 'Deleted Product'}
+                            </td>
+                            <td className="py-2 px-2 whitespace-nowrap">{r.returnType}</td>
+                            <td className="py-2 px-2 text-right font-bold whitespace-nowrap">
+                              {r.quantity}
+                            </td>
+                            <td className="py-2 px-2 text-slate-500">{r.reason || '-'}</td>
+                            <td className="py-2 px-2 text-slate-500 whitespace-nowrap">
+                              {r.createdAt
+                                ? new Date(r.createdAt).toLocaleDateString()
+                                : '-'}
+                            </td>
+                            <td className="py-2 px-2 text-right whitespace-nowrap">
+                              <button
+                                type="button"
+                                disabled={deletingReturnId === r._id}
+                                onClick={() => handleDeleteReturnHistory(r)}
+                                title="Delete Return & Reverse Stock"
+                                className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 disabled:opacity-40 transition cursor-pointer inline-flex items-center justify-center"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           </div>

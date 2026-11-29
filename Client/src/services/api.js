@@ -46,25 +46,34 @@ export const updateProduct = (id, data) => API.put(`/products/${id}`, data);
 export const updateStock = (id, data) => API.patch(`/products/${id}/stock`, data);
 export const deleteProduct = (id) => API.delete(`/products/${id}`);
 export const returnProductStock = (id, data) => API.post(`/products/${id}/return`, data);
+
+// Return Module APIs
 export const getReturns = () => API.get('/returns');
 export const createReturn = (data) => API.post('/returns', data);
+export const deleteProductReturn = (returnId, payload = {}) => API.delete(`/returns/${returnId}`, { data: payload });
 
+// Supplier Module APIs
 export const getSuppliers = () => API.get('/suppliers');
 export const addSupplier = (data) => API.post('/suppliers', data);
 export const updateSupplier = (id, data) => API.put(`/suppliers/${id}`, data);
 export const deleteSupplier = (id) => API.delete(`/suppliers/${id}`);
 
+// Client Module APIs
 export const getClients = () => API.get('/clients');
 export const addClient = (data) => API.post('/clients', data);
 export const updateClient = (id, data) => API.put(`/clients/${id}`, data);
 export const deleteClient = (id) => API.delete(`/clients/${id}`);
 
+// Purchase Module APIs
 export const getPurchases = () => API.get('/purchases');
 export const addPurchase = (data) => API.post('/purchases', data);
+export const updatePurchase = (id, data) => API.put(`/purchases/${id}`, data);
 export const deletePurchase = (id) => API.delete(`/purchases/${id}`);
 
+// Invoice Module APIs
 export const getInvoices = () => API.get('/invoices');
 export const createInvoice = (data) => API.post('/invoices', data);
+export const updateInvoice = (id, data) => API.put(`/invoices/${id}`, data);
 export const deleteInvoice = (id) => API.delete(`/invoices/${id}`);
 
 // Accounts Module APIs

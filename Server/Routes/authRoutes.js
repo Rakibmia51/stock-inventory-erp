@@ -12,16 +12,14 @@ const {
     } = require('../Controllers/authController');
 const { protect, adminOnly, canManageUsers } = require('../middleware/authMiddleware');
 
-
-router.post('/create-user', protect, canManageUsers, createUser);
 router.post('/register', registerUser);
 router.post('/login', loginUser);
 
+router.post('/create-user', protect, canManageUsers, createUser);
 router.get('/users', protect, canManageUsers, getAllUsers)
 router.patch('/permissions', protect, canManageUsers, updateUserPermissions)
 router.put('/change-password', protect, changeOwnPassword);
 router.put('/users/reset-password', protect, adminResetUserPassword);
-
 router.delete('/:id', protect, canManageUsers, deleteUser);
 
 module.exports = router;
